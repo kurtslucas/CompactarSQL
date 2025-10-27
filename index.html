@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Compactador SQL - Firebird</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>sql</text></svg>">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a2f1a 0%, #2d4a2d 100%);
+            color: #333;
+            min-height: 100vh;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .container {
+            width: 100%;
+            max-width: none;
+            margin: 0 auto;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 15px;
+            padding: 15px;
+            background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+            border-radius: 10px;
+            box-shadow: 0 8px 25px rgba(255, 215, 0, 0.3);
+            border: 3px solid #ffed4e;
+        }
+
+        .header h1 {
+            color: #2d4a2d;
+            font-size: 2em;
+            margin-bottom: 5px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .header p {
+            color: #1a2f1a;
+            font-size: 1em;
+            font-weight: 500;
+        }
+
+        .options {
+            background: linear-gradient(135deg, #e8f5e8 0%, #d0e8d0 100%);
+            border-radius: 10px;
+            padding: 10px;
+            margin-bottom: 15px;
+            border: 2px solid #ffd700;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .option-group {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .option-group label {
+            color: #2d4a2d;
+            font-weight: 600;
+            cursor: pointer;
+            flex-shrink: 0;
+            font-size: 0.9em;
+        }
+
+        .option-group input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: #ffd700;
+            cursor: pointer;
+        }
+
+        .option-group input[type="text"] {
+            padding: 5px 8px;
+            border: 2px solid #94c794;
+            border-radius: 5px;
+            font-size: 12px;
+            width: 60px;
+            text-align: center;
+        }
+
+        .content {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 15px;
+            flex: 1;
+        }
+
+        .panels-container {
+            display: flex;
+            gap: 15px;
+            flex: 1;
+        }
+
+        @media (max-width: 768px) {
+            .panels-container {
+                flex-direction: column;
+            }
+        }
+
+        .panel {
+            background: linear-gradient(135deg, #f8ffde 0%, #e8f5e8 100%);
+            border-radius: 10px;
+            padding: 15px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            border: 2px solid #ffd700;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel h2 {
+            color: #2d4a2d;
+            margin-bottom: 10px;
+            font-size: 1.2em;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .panel h2 i {
+            color: #ffd700;
+        }
+
+        textarea {
+            width: 100%;
+            flex: 1;
+            padding: 10px;
+            border: 2px solid #94c794;
+            border-radius: 8px;
+            background: #ffffff;
+            color: #1a2f1a;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+            resize: none;
+            transition: all 0.3s ease;
+            min-height: 200px;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #ffd700;
+            box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.2);
+        }
+
+        .buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin: 15px 0;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 50px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+            color: #1a2f1a;
+            box-shadow: 0 4px 15px rgba(255, 215, 0, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(255, 215, 0, 0.4);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+        }
+
+        .btn-secondary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(76, 175, 80, 0.4);
+        }
+
+        .btn-download {
+            background: linear-gradient(135deg, #2196F3 0%, #1976d2 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(33, 150, 243, 0.3);
+        }
+
+        .btn-download:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(33, 150, 243, 0.4);
+        }
+
+        .btn:active {
+            transform: translateY(-1px);
+        }
+
+        .stats {
+            background: linear-gradient(135deg, #2d4a2d 0%, #1a2f1a 100%);
+            color: #ffed4e;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            margin-top: 15px;
+            border: 2px solid #ffd700;
+        }
+
+        .stats-content {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #ffd700;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .stat-label {
+            font-size: 0.8em;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+
+        .reduction {
+            color: #4CAF50;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 15px;
+            color: #94c794;
+            font-size: 0.8em;
+        }
+
+        /* Ícones */
+        .icon {
+            font-size: 1em;
+        }
+
+        /* Animações */
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #e8f5e8;
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #ffd700;
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #ffed4e;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🛠️ Compactador SQL - Firebird</h1>
+            <p>Reduza o tamanho das suas procedures e triggers automaticamente!</p>
+        </div>
+
+        <div class="options">
+            <div class="option-group">
+                <input type="checkbox" id="addSetTerm">
+                <label for="addSetTerm">Adicionar comandos SET TERM</label>
+                <input type="text" id="terminador" value="^" placeholder="Terminador">
+                <label for="terminador">Terminador personalizado</label>
+            </div>
+            <div class="option-group">
+                <input type="checkbox" id="removerComentarios">
+                <label for="removerComentarios">Remover comentários</label>
+            </div>
+        </div>
+
+        <div class="content">
+            <div class="panels-container">
+                <div class="panel">
+                    <h2><span class="icon">📥</span> SQL Original</h2>
+                    <textarea id="inputSQL" placeholder="Cole seu código SQL aqui... Exemplo:&#10;CREATE OR ALTER PROCEDURE MINHA_PROCEDURE&#10;AS&#10;BEGIN&#10;  -- Seu código aqui&#10;END"></textarea>
+                </div>
+
+                <div class="panel">
+                    <h2><span class="icon">📤</span> SQL Compactado</h2>
+                    <textarea id="outputSQL" readonly placeholder="O resultado compactado aparecerá aqui..."></textarea>
+                </div>
+            </div>
+        </div>
+
+        <div class="buttons">
+            <button class="btn btn-primary" onclick="compactar()">
+                <span class="icon">⚡</span> Compactar SQL
+            </button>
+            <button class="btn btn-secondary" onclick="copiar()">
+                <span class="icon">📋</span> Copiar Resultado
+            </button>
+            <button class="btn btn-download" onclick="baixarArquivo()">
+                <span class="icon">💾</span> Baixar Arquivo
+            </button>
+            <button class="btn btn-secondary" onclick="limpar()">
+                <span class="icon">🧹</span> Limpar Tudo
+            </button>
+            <button class="btn btn-primary" onclick="carregarExemplo()">
+                <span class="icon">🔍</span> Exemplo
+            </button>
+        </div>
+
+        <div class="stats">
+            <div class="stats-content">
+                <div class="stat-item">
+                    <div class="stat-value" id="originalSize">0</div>
+                    <div class="stat-label">Bytes Original</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="compactadoSize">0</div>
+                    <div class="stat-label">Bytes Compactado</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value reduction" id="reducaoPercent">0%</div>
+                    <div class="stat-label">Redução</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="bytesEconomizados">0</div>
+                    <div class="stat-label">Bytes Economizados</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>💡 Dica: Use este compactador para procedures e triggers do Firebird 2.5 que excedem o limite de 64KB</p>
+        </div>
+    </div>
+
+    <script>
+        // Chaves para o localStorage
+        const STORAGE_KEYS = {
+            INPUT_SQL: 'sql_compactador_input',
+            ADD_SET_TERM: 'sql_compactador_add_set_term',
+            REMOVER_COMENTARIOS: 'sql_compactador_remover_comentarios',
+            TERMINADOR: 'sql_compactador_terminador'
+        };
+
+        // Função para salvar dados no localStorage
+        function salvarDados() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.INPUT_SQL, document.getElementById('inputSQL').value);
+                localStorage.setItem(STORAGE_KEYS.ADD_SET_TERM, document.getElementById('addSetTerm').checked);
+                localStorage.setItem(STORAGE_KEYS.REMOVER_COMENTARIOS, document.getElementById('removerComentarios').checked);
+                localStorage.setItem(STORAGE_KEYS.TERMINADOR, document.getElementById('terminador').value);
+                
+                console.log('Dados salvos com sucesso!');
+            } catch (e) {
+                console.error('Erro ao salvar dados:', e);
+            }
+        }
+
+        // Função para carregar dados do localStorage
+        function carregarDados() {
+            try {
+                const inputSQL = localStorage.getItem(STORAGE_KEYS.INPUT_SQL);
+                const addSetTerm = localStorage.getItem(STORAGE_KEYS.ADD_SET_TERM);
+                const removerComentarios = localStorage.getItem(STORAGE_KEYS.REMOVER_COMENTARIOS);
+                const terminador = localStorage.getItem(STORAGE_KEYS.TERMINADOR);
+
+                if (inputSQL !== null) {
+                    document.getElementById('inputSQL').value = inputSQL;
+                }
+                
+                if (addSetTerm !== null) {
+                    document.getElementById('addSetTerm').checked = addSetTerm === 'true';
+                }
+                
+                if (removerComentarios !== null) {
+                    document.getElementById('removerComentarios').checked = removerComentarios === 'true';
+                }
+                
+                if (terminador !== null) {
+                    document.getElementById('terminador').value = terminador;
+                }
+                
+                if (inputSQL) {
+                    compactar();
+                }
+                
+                console.log('Dados carregados com sucesso!');
+            } catch (e) {
+                console.error('Erro ao carregar dados:', e);
+            }
+        }
+
+        // Adicionar event listeners para salvar automaticamente
+        function configurarAutoSave() {
+            document.getElementById('inputSQL').addEventListener('input', salvarDados);
+            document.getElementById('outputSQL').addEventListener('input', salvarDados);
+            document.getElementById('addSetTerm').addEventListener('change', salvarDados);
+            document.getElementById('removerComentarios').addEventListener('change', salvarDados);
+            document.getElementById('terminador').addEventListener('input', salvarDados);
+        }
+
+        function compactar() {
+            let input = document.getElementById('inputSQL').value;
+            const addSetTerm = document.getElementById('addSetTerm').checked;
+            const removerComentarios = document.getElementById('removerComentarios').checked;
+            const terminador = document.getElementById('terminador').value.trim() || '^';
+            
+            if (!input.trim()) {
+                alert('Por favor, cole algum código SQL para compactar!');
+                return;
+            }
+            
+            let output = input;
+            
+            if (removerComentarios) {
+                // Remove comentários se a opção estiver marcada
+                output = output
+                    .replace(/--.*$/gm, '') // Remove comentários de linha
+                    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove comentários multi-linha
+            } else {
+                // Estratégia do caractere curinga para preservar comentários
+                // 1. Substitui comentários de linha por marcadores temporários
+                const comentarios = [];
+                let comentarioIndex = 0;
+                
+                // Salva e substitui comentários de linha
+                output = output.replace(/--.*$/gm, function(comentario) {
+                    const marcador = `###COMMENT${comentarioIndex}###`;
+                    comentarios.push(comentario);
+                    comentarioIndex++;
+                    return marcador;
+                });
+                
+                // Salva e substitui comentários multi-linha
+                output = output.replace(/\/\*[\s\S]*?\*\//g, function(comentario) {
+                    const marcador = `###COMMENT${comentarioIndex}###`;
+                    comentarios.push(comentario);
+                    comentarioIndex++;
+                    return marcador;
+                });
+                
+                // 2. Compacta o código SQL normalmente (sem comentários)
+                output = output
+                    .replace(/\s+/g, ' ') // Remove espaços extras
+                    .replace(/\s*([\(\)\[\],;])\s*/g, '$1') // Remove espaços around parênteses e vírgulas
+                    .replace(/\s*=\s*/g, '=') // Remove espaços around igual
+                    .trim();
+                
+                // 3. Restaura os comentários com quebras de linha
+                for (let i = 0; i < comentarios.length; i++) {
+                    const marcador = `###COMMENT${i}###`;
+                    output = output.replace(marcador, '\n' + comentarios[i] + '\n');
+                }
+                
+                // 4. Remove linhas vazias extras e espaços desnecessários
+                output = output
+                    .replace(/\n\s*\n/g, '\n') // Remove linhas vazias
+                    .replace(/^\s+|\s+$/g, '') // Remove espaços do início e fim
+                    .replace(/\s*\n\s*/g, '\n'); // Normaliza espaços around quebras de linha
+            }
+            
+            // Se removerComentarios estiver true, aplica a compactação normal
+            if (removerComentarios) {
+                output = output
+                    .replace(/\s+/g, ' ') // Remove espaços extras
+                    .replace(/\s*([\(\)\[\],;])\s*/g, '$1') // Remove espaços around parênteses e vírgulas
+                    .replace(/\s*=\s*/g, '=') // Remove espaços around igual
+                    .trim();
+            }
+            
+            // Adiciona SET TERM se solicitado
+            if (addSetTerm) {
+                // Garante que o script termine com ; antes de substituir
+                if (!output.endsWith(';')) {
+                    output = output + ';';
+                }
+                
+                // Substitui o último ; pelo terminador
+                output = output.slice(0, -1) + terminador;
+                
+                // Adiciona os comandos SET TERM
+                output = `SET TERM ${terminador} ; ${output} SET TERM ; ${terminador}`;
+            }
+            
+            document.getElementById('outputSQL').value = output;
+            
+            // Atualiza estatísticas
+            atualizarEstatisticas(input, output);
+            
+            // Salva automaticamente
+            salvarDados();
+        }
+
+        function baixarArquivo() {
+            const output = document.getElementById('outputSQL').value;
+            
+            if (!output.trim()) {
+                alert('Nada para baixar! Compacte algum código primeiro.');
+                return;
+            }
+
+            try {
+                // Usa TextEncoder para converter para Windows-1252 (ANSI)
+                // Isso preserva acentos e caracteres especiais
+                const encoder = new TextEncoder('windows-1252');
+                const data = encoder.encode(output);
+                
+                const blob = new Blob([data], { 
+                    type: 'text/plain; charset=windows-1252' 
+                });
+                
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'script_compactado.sql';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                // Feedback visual
+                let btn = event.currentTarget;
+                let originalText = btn.innerHTML;
+                btn.innerHTML = '<span class="icon">✅</span> Baixado!';
+                btn.style.background = 'linear-gradient(135deg, #4CAF50 0%, #45a049 100%)';
+                
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.style.background = 'linear-gradient(135deg, #2196F3 0%, #1976d2 100%)';
+                }, 2000);
+
+            } catch (error) {
+                // Fallback caso o TextEncoder com windows-1252 não seja suportado
+                console.log('Usando fallback UTF-8:', error);
+                const blob = new Blob([output], { 
+                    type: 'text/plain; charset=utf-8' 
+                });
+                
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'script_compactado.sql';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                alert('Download realizado em UTF-8 (ANSI não suportado neste navegador)');
+            }
+        }
+        
+        function copiar() {
+            let output = document.getElementById('outputSQL');
+            
+            if (!output.value.trim()) {
+                alert('Nada para copiar! Compacte algum código primeiro.');
+                return;
+            }
+            
+            output.select();
+            document.execCommand('copy');
+            
+            // Feedback visual
+            let btn = event.currentTarget;
+            let originalText = btn.innerHTML;
+            btn.innerHTML = '<span class="icon">✅</span> Copiado!';
+            btn.style.background = 'linear-gradient(135deg, #4CAF50 0%, #45a049 100%)';
+            
+            setTimeout(() => {
+                btn.innerHTML = originalText;
+                btn.style.background = 'linear-gradient(135deg, #4CAF50 0%, #45a049 100%)';
+            }, 2000);
+        }
+        
+        function limpar() {
+            document.getElementById('inputSQL').value = '';
+            document.getElementById('outputSQL').value = '';
+            atualizarEstatisticas('', '');
+            salvarDados();
+        }
+        
+        function carregarExemplo() {
+            const exemplo = `CREATE OR ALTER PROCEDURE EXEMPLO_PROCEDURE (
+    ID INTEGER,
+    NOME VARCHAR(100)
+)
+RETURNS (
+    RESULTADO VARCHAR(200)
+)
+AS
+BEGIN
+    -- Este é um comentário de exemplo
+    -- que deve ser mantido em linhas separadas
+    FOR SELECT 
+        c.id, 
+        c.nome 
+    FROM 
+        clientes c
+    WHERE 
+        c.id = :id 
+    INTO 
+        :id, 
+        :nome
+    DO
+    BEGIN
+        /* 
+        Comentário multi-linha
+        que será removido caso solicitado para remover
+        */
+        -- Comentário no meio do código
+        resultado = nome || ' - Processado'; -- Comentário no final da linha
+        SUSPEND;
+    END
+END`;
+            
+            document.getElementById('inputSQL').value = exemplo;
+            salvarDados();
+        }
+        
+        function atualizarEstatisticas(original, compactado) {
+            const originalSize = new Blob([original]).size;
+            const compactadoSize = new Blob([compactado]).size;
+            const bytesEconomizados = originalSize - compactadoSize;
+            const reducaoPercent = originalSize > 0 ? ((bytesEconomizados / originalSize) * 100).toFixed(2) : 0;
+            
+            document.getElementById('originalSize').textContent = originalSize;
+            document.getElementById('compactadoSize').textContent = compactadoSize;
+            document.getElementById('reducaoPercent').textContent = reducaoPercent + '%';
+            document.getElementById('bytesEconomizados').textContent = bytesEconomizados;
+            
+            // Destaca se a redução foi significativa
+            const reducaoElement = document.getElementById('reducaoPercent');
+            if (reducaoPercent > 20) {
+                reducaoElement.style.color = '#4CAF50';
+                reducaoElement.classList.add('pulse');
+            } else {
+                reducaoElement.style.color = '#ffd700';
+                reducaoElement.classList.remove('pulse');
+            }
+        }
+        
+        // Inicialização
+        document.addEventListener('DOMContentLoaded', function() {
+            carregarDados();
+            configurarAutoSave();
+            
+            // Adiciona evento para atualizar em tempo real quando o terminador mudar
+            document.getElementById('terminador').addEventListener('input', function() {
+                if (this.value.trim() === '') {
+                    this.value = '^';
+                }
+            });
+        });
+    </script>
+</body>
+</html>
