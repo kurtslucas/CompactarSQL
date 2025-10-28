@@ -460,6 +460,19 @@
             
             let output = input;
             
+            // PROTEÇÃO PARA COMANDOS SET TERM EXISTENTES
+            // Salva e substitui comandos SET TERM por marcadores temporários
+            const setTermPattern = /(SET\s+TERM\s+[^\s;]+\s*;\s*)|(SET\s+TERM\s*;\s*[^\s;]+)/gi;
+            const setTerms = [];
+            let setTermIndex = 0;
+            
+            output = output.replace(setTermPattern, function(match) {
+                const marcador = `###SETTERM${setTermIndex}###`;
+                setTerms.push(match);
+                setTermIndex++;
+                return marcador;
+            });
+            
             if (removerComentarios) {
                 // Remove comentários se a opção estiver marcada
                 output = output
@@ -516,6 +529,12 @@
                     .trim();
             }
             
+            // RESTAURA OS COMANDOS SET TERM ORIGINAIS
+            for (let i = 0; i < setTerms.length; i++) {
+                const marcador = `###SETTERM${i}###`;
+                output = output.replace(marcador, setTerms[i]);
+            }
+            
             // Adiciona SET TERM se solicitado
             if (addSetTerm) {
                 // Garante que o script termine com ; antes de substituir
@@ -526,7 +545,7 @@
                 // Substitui o último ; pelo terminador
                 output = output.slice(0, -1) + terminador;
                 
-                // Adiciona os comandos SET TERM
+                // Adiciona os comandos SET TERM (com espaços preservados)
                 output = `SET TERM ${terminador} ; ${output} SET TERM ; ${terminador}`;
             }
             
