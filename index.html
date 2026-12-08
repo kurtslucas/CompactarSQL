@@ -217,6 +217,17 @@
             box-shadow: 0 6px 20px rgba(33, 150, 243, 0.4);
         }
 
+        .btn-danger {
+            background: linear-gradient(135deg, #e53935 0%, #b71c1c 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(229, 57, 53, 0.3);
+        }
+
+        .btn-danger:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(229, 57, 53, 0.4);
+        }
+
         .btn:active {
             transform: translateY(-1px);
         }
@@ -331,7 +342,7 @@
                 </div>
 
                 <div class="panel">
-                    <h2><span class="icon">📤</span> SQL Compactado</h2>
+                    <h2><span class="icon">📤</span> <span id="tituloSaida">SQL Compactado</span></h2>
                     <textarea id="outputSQL" readonly placeholder="O resultado compactado aparecerá aqui..."></textarea>
                 </div>
             </div>
@@ -340,6 +351,9 @@
         <div class="buttons">
             <button class="btn btn-primary" onclick="compactar()">
                 <span class="icon">⚡</span> Compactar SQL
+            </button>
+            <button class="btn btn-danger" onclick="esvaziarBody()" title="Mantém o cabeçalho (parâmetros e RETURNS) e apaga tudo entre o AS e o END final">
+                <span class="icon">🗑️</span> Esvaziar Body
             </button>
             <button class="btn btn-secondary" onclick="copiar()">
                 <span class="icon">📋</span> Copiar Resultado
@@ -378,6 +392,7 @@
 
         <div class="footer">
             <p>💡 Dica: Use este compactador para procedures e triggers do Firebird 2.5 que excedem o limite de 64KB</p>
+            <p>🗑️ "Esvaziar Body" mantém o cabeçalho da procedure e deixa apenas <code>AS BEGIN END</code>, para quebrar dependências entre procedures antes de atualizar</p>
         </div>
     </div>
 
@@ -550,12 +565,202 @@
             }
             
             document.getElementById('outputSQL').value = output;
+            document.getElementById('tituloSaida').textContent = 'SQL Compactado';
+            nomeArquivoSaida = 'script_compactado.sql';
             
             // Atualiza estatísticas
             atualizarEstatisticas(input, output);
             
             // Salva automaticamente
             salvarDados();
+        }
+
+        // ===== NOVO: ESVAZIAR BODY DAS PROCEDURES =====
+        let nomeArquivoSaida = 'script_compactado.sql';
+
+        // Quebra o SQL em tokens ignorando espaços e comentários.
+        // Strings ('...', q'{...}') e identificadores entre aspas ("...") viram um único token,
+        // assim palavras como BEGIN/END dentro deles não atrapalham.
+        function tokenizarSQL(src) {
+            const tokens = [];
+            const n = src.length;
+            const ehPalavra = c => /[\p{L}\p{N}_$]/u.test(c);
+            let i = 0;
+
+            while (i < n) {
+                const c = src[i];
+
+                if (/\s/.test(c)) { i++; continue; }
+
+                // Comentário de linha
+                if (c === '-' && src[i + 1] === '-') {
+                    while (i < n && src[i] !== '\n') i++;
+                    continue;
+                }
+
+                // Comentário de bloco
+                if (c === '/' && src[i + 1] === '*') {
+                    const fim = src.indexOf('*/', i + 2);
+                    i = fim === -1 ? n : fim + 2;
+                    continue;
+                }
+
+                // String alternativa q'{...}' (Firebird 3+)
+                if ((c === 'q' || c === 'Q') && src[i + 1] === "'" && i + 2 < n && (i === 0 || !ehPalavra(src[i - 1]))) {
+                    const abre = src[i + 2];
+                    const pares = { '(': ')', '[': ']', '{': '}', '<': '>' };
+                    const fecha = pares[abre] || abre;
+                    const fim = src.indexOf(fecha + "'", i + 3);
+                    const end = fim === -1 ? n : fim + 2;
+                    tokens.push({ tipo: 'str', texto: '', ini: i, fim: end });
+                    i = end;
+                    continue;
+                }
+
+                // String ou identificador entre aspas
+                if (c === "'" || c === '"') {
+                    const ini = i;
+                    i++;
+                    while (i < n) {
+                        if (src[i] === c) {
+                            if (src[i + 1] === c) { i += 2; continue; }
+                            break;
+                        }
+                        i++;
+                    }
+                    i = Math.min(i + 1, n);
+                    tokens.push({ tipo: 'str', texto: '', ini: ini, fim: i });
+                    continue;
+                }
+
+                // Palavra / identificador / número
+                if (ehPalavra(c)) {
+                    const ini = i;
+                    while (i < n && ehPalavra(src[i])) i++;
+                    tokens.push({ tipo: 'pal', texto: src.slice(ini, i).toUpperCase(), ini: ini, fim: i });
+                    continue;
+                }
+
+                // Símbolo
+                tokens.push({ tipo: 'sim', texto: c, ini: i, fim: i + 1 });
+                i++;
+            }
+
+            return tokens;
+        }
+
+        // Para cada CREATE/ALTER/RECREATE PROCEDURE encontrada, mantém o cabeçalho
+        // (parâmetros e RETURNS) e troca tudo depois do AS por BEGIN END.
+        function esvaziarBodies(src) {
+            const t = tokenizarSQL(src);
+            let out = '';
+            let ultimo = 0;
+            let qtd = 0;
+            let falhas = 0;
+            let i = 0;
+
+            while (i < t.length) {
+                const tk = t[i];
+                const ant = t[i - 1];
+
+                const ehInicioProcedure =
+                    tk.tipo === 'pal' && tk.texto === 'PROCEDURE' &&
+                    ant && ant.tipo === 'pal' &&
+                    (ant.texto === 'CREATE' || ant.texto === 'ALTER' || ant.texto === 'RECREATE');
+
+                if (!ehInicioProcedure) { i++; continue; }
+
+                // 1) Localiza o AS do cabeçalho (fora de parênteses)
+                let parenteses = 0;
+                let idxAS = -1;
+                for (let j = i + 1; j < t.length; j++) {
+                    const k = t[j];
+                    if (k.tipo === 'sim') {
+                        if (k.texto === '(') parenteses++;
+                        else if (k.texto === ')') parenteses--;
+                        else if (k.texto === ';' && parenteses === 0) break;
+                    } else if (k.tipo === 'pal' && k.texto === 'AS' && parenteses === 0) {
+                        idxAS = j;
+                        break;
+                    }
+                }
+
+                if (idxAS === -1) { falhas++; i++; continue; }
+
+                // 2) Localiza o END que fecha o body (BEGIN/CASE abrem, END fecha).
+                //    Sub-rotinas (DECLARE PROCEDURE/FUNCTION ... BEGIN ... END;) fazem parte do body.
+                let nivel = 0;
+                let viuBegin = false;
+                let idxFim = -1;
+                for (let j = idxAS + 1; j < t.length; j++) {
+                    const k = t[j];
+                    if (k.tipo !== 'pal') continue;
+
+                    if (k.texto === 'BEGIN' || k.texto === 'CASE') {
+                        nivel++;
+                        if (k.texto === 'BEGIN') viuBegin = true;
+                    } else if (k.texto === 'END') {
+                        nivel--;
+                        if (nivel < 0) break;
+                        if (nivel === 0 && viuBegin) {
+                            const n1 = t[j + 1];
+                            const n2 = t[j + 2];
+                            const ehSubRotina = n1 && n1.tipo === 'sim' && n1.texto === ';' &&
+                                                n2 && n2.tipo === 'pal' && (n2.texto === 'DECLARE' || n2.texto === 'BEGIN');
+                            if (!ehSubRotina) { idxFim = j; break; }
+                        }
+                    }
+                }
+
+                if (idxFim === -1) { falhas++; i = idxAS + 1; continue; }
+
+                out += src.slice(ultimo, t[idxAS].ini) + 'AS\nBEGIN\nEND';
+                ultimo = t[idxFim].fim;
+                qtd++;
+                i = idxFim + 1;
+            }
+
+            out += src.slice(ultimo);
+            return { texto: out, qtd: qtd, falhas: falhas };
+        }
+
+        function esvaziarBody() {
+            const input = document.getElementById('inputSQL').value;
+            const addSetTerm = document.getElementById('addSetTerm').checked;
+            const terminador = document.getElementById('terminador').value.trim() || '^';
+
+            if (!input.trim()) {
+                alert('Por favor, cole o código da procedure para esvaziar o body!');
+                return;
+            }
+
+            const resultado = esvaziarBodies(input);
+
+            if (resultado.qtd === 0) {
+                alert('Nenhuma procedure com body foi encontrada.\nVerifique se o código começa com CREATE [OR ALTER] PROCEDURE ... AS BEGIN ... END');
+                return;
+            }
+
+            let output = resultado.texto.trim();
+
+            if (addSetTerm) {
+                if (!output.endsWith(';')) {
+                    output = output + ';';
+                }
+                output = output.slice(0, -1) + terminador;
+                output = `SET TERM ${terminador} ; ${output} SET TERM ; ${terminador}`;
+            }
+
+            document.getElementById('outputSQL').value = output;
+            document.getElementById('tituloSaida').textContent = 'SQL com Body Esvaziado';
+            nomeArquivoSaida = 'script_body_esvaziado.sql';
+
+            atualizarEstatisticas(input, output);
+            salvarDados();
+
+            if (resultado.falhas > 0) {
+                alert(resultado.falhas + ' procedure(s) não puderam ser processadas (END não encontrado ou AS ausente) e foram mantidas como estavam.');
+            }
         }
 
         function baixarArquivo() {
@@ -579,7 +784,7 @@
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = 'script_compactado.sql';
+                a.download = nomeArquivoSaida;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -606,7 +811,7 @@
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = 'script_compactado.sql';
+                a.download = nomeArquivoSaida;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
